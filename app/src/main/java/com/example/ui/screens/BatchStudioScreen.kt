@@ -83,7 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.local.StudioPresetEntity
+import com.example.data.firebase.CloudStudioPreset
 import com.example.localization.StudioStrings
 import com.example.processing.BackgroundTone
 import com.example.processing.BatchPhotoItem
@@ -101,13 +101,13 @@ import kotlin.math.roundToInt
 fun BatchStudioScreen(
     state: BatchStudioUiState,
     strings: StudioStrings,
-    presets: List<StudioPresetEntity>,
+    presets: List<CloudStudioPreset>,
     onAddPhotos: (List<android.net.Uri>) -> Unit,
     onSelectPhoto: (Int) -> Unit,
     onRemovePhoto: (Int) -> Unit,
     onToggleFaceGuide: () -> Unit,
     onUpdateAdjustments: ((EditAdjustments) -> EditAdjustments) -> Unit,
-    onApplyPreset: (StudioPresetEntity) -> Unit,
+    onApplyPreset: (CloudStudioPreset) -> Unit,
     onSavePreset: (String, EditAdjustments) -> Unit,
     onResetEdits: () -> Unit,
     onSyncToAll: () -> Unit,
@@ -852,9 +852,9 @@ private fun BackgroundControls(
 
 @Composable
 private fun PresetControls(
-    presets: List<StudioPresetEntity>,
+    presets: List<CloudStudioPreset>,
     strings: StudioStrings,
-    onApply: (StudioPresetEntity) -> Unit,
+    onApply: (CloudStudioPreset) -> Unit,
     onOpenSaveDialog: () -> Unit
 ) {
     Button(

@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated studio operator profile and language preference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Operator display name."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["bn", "en"],
+          "description": "Preferred UI language code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "StudioPreset": {
+      "title": "StudioPreset",
+      "description": "Saved batch photo studio adjustment and passport crop preset.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the preset owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Preset display name."
+        },
+        "brightness": {
+          "type": "number",
+          "description": "Brightness offset (-0.5 to 0.5)."
+        },
+        "contrast": {
+          "type": "number",
+          "description": "Contrast multiplier (0.5 to 2.0)."
+        },
+        "saturation": {
+          "type": "number",
+          "description": "Saturation multiplier (0.0 to 2.5)."
+        },
+        "warmth": {
+          "type": "number",
+          "description": "Color temperature warmth (-0.5 to 0.5)."
+        },
+        "sharpness": {
+          "type": "number",
+          "description": "Sharpness boost (0.0 to 1.0)."
+        },
+        "cropPresetName": {
+          "type": "string",
+          "enum": ["ORIGINAL", "PASSPORT_35X45", "PASSPORT_2X2", "VISA_35X35", "NID_CARD"],
+          "description": "Selected passport/NID aspect ratio preset."
+        },
+        "backgroundToneName": {
+          "type": "string",
+          "enum": ["ORIGINAL", "STUDIO_WHITE", "PASSPORT_BLUE", "SOFT_GRAY"],
+          "description": "Selected studio background tone."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "brightness",
+        "contrast",
+        "saturation",
+        "warmth",
+        "sharpness",
+        "cropPresetName",
+        "backgroundToneName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped user profile and preferences document."
+    },
+    "/users/{userId}/presets/{presetId}": {
+      "schema": { "$ref": "#/entities/StudioPreset" },
+      "description": "Owner-scoped saved studio batch presets."
+    }
+  }
+}

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.GridView
@@ -31,6 +32,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -44,6 +46,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -52,13 +55,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.PreferencesStore
 import com.example.data.ai.configureAppCheck
+import com.example.data.firebase.authStateFlow
+import com.example.data.firebase.signOutUser
 import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
 import com.example.processing.BitmapProcessor
 import com.example.ui.screens.AiEnhancerScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BatchStudioScreen
 import com.example.ui.screens.PrintSheetScreen
 import com.example.ui.screens.StudioHubScreen
@@ -66,8 +74,11 @@ import com.example.ui.theme.StudioSyncTheme
 import com.example.ui.viewmodel.AiEnhancerViewModel
 import com.example.ui.viewmodel.BatchStudioViewModel
 import com.example.ui.viewmodel.MainStudioViewModel
+import com.example.ui.viewmodel.PresetsUiState
 import com.example.ui.viewmodel.PrintSheetViewModel
 import com.example.ui.viewmodel.StudioTab
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -78,8 +89,65 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             StudioSyncTheme {
-                StudioSyncApp()
+                AppNavigationRoot()
             }
+        }
+    }
+}
+
+@Composable
+fun AppNavigationRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preferencesStore = remember(context) { PreferencesStore(context.applicationContext) }
+    val language by preferencesStore.languageFlow.collectAsStateWithLifecycle(
+        initialValue = AppLanguage.BENGALI
+    )
+    val strings = remember(language) { stringsFor(language) }
+
+    val currentUser by Firebase.auth.authStateFlow()
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            language = language,
+            strings = strings,
+            onToggleLanguage = {
+                val next = if (language == AppLanguage.BENGALI) AppLanguage.ENGLISH else AppLanguage.BENGALI
+                scope.launch { preferencesStore.setLanguage(next) }
+            },
+            onAuthSuccess = { /* authStateFlow updates automatically */ }
+        )
+    } else {
+        val uid = user.uid
+        val displayName = user.displayName ?: user.email ?: "Studio Owner"
+        val credentialManager = remember(context) { CredentialManager.create(context) }
+
+        key(uid) {
+            val mainVm: MainStudioViewModel = viewModel(
+                key = uid,
+                factory = MainStudioViewModel.provideFactory(
+                    currentUserId = uid,
+                    userDisplayName = displayName
+                )
+            )
+            val batchVm: BatchStudioViewModel = viewModel(key = "batch_$uid")
+            val aiVm: AiEnhancerViewModel = viewModel(key = "ai_$uid")
+            val printVm: PrintSheetViewModel = viewModel(key = "print_$uid")
+
+            StudioSyncApp(
+                mainVm = mainVm,
+                batchVm = batchVm,
+                aiVm = aiVm,
+                printVm = printVm,
+                onSignOut = {
+                    signOutUser(
+                        credentialManager = credentialManager,
+                        scope = scope
+                    )
+                }
+            )
         }
     }
 }
@@ -95,14 +163,15 @@ private data class NavDestination(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioSyncApp(
-    mainVm: MainStudioViewModel = viewModel(),
-    batchVm: BatchStudioViewModel = viewModel(),
-    aiVm: AiEnhancerViewModel = viewModel(),
-    printVm: PrintSheetViewModel = viewModel()
+    mainVm: MainStudioViewModel,
+    batchVm: BatchStudioViewModel,
+    aiVm: AiEnhancerViewModel,
+    printVm: PrintSheetViewModel,
+    onSignOut: () -> Unit
 ) {
     val language by mainVm.language.collectAsStateWithLifecycle()
     val activeTab by mainVm.activeTab.collectAsStateWithLifecycle()
-    val presets by mainVm.presets.collectAsStateWithLifecycle()
+    val presetsState by mainVm.presetsState.collectAsStateWithLifecycle()
     val pendingPreset by mainVm.pendingPresetForBatch.collectAsStateWithLifecycle()
     val sharedPrintBitmaps by mainVm.sharedPrintBitmaps.collectAsStateWithLifecycle()
 
@@ -114,6 +183,8 @@ fun StudioSyncApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val presetsList = (presetsState as? PresetsUiState.Success)?.presets.orEmpty()
 
     LaunchedEffect(pendingPreset) {
         pendingPreset?.let { adj ->
@@ -185,7 +256,7 @@ fun StudioSyncApp(
                             onClick = { mainVm.toggleLanguage() },
                             shape = RoundedCornerShape(50.dp),
                             modifier = Modifier
-                                .padding(end = 8.dp)
+                                .padding(end = 4.dp)
                                 .testTag("language_toggle_btn")
                         ) {
                             Icon(
@@ -197,6 +268,15 @@ fun StudioSyncApp(
                             Text(
                                 text = nextLangLabel,
                                 style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        IconButton(
+                            onClick = onSignOut,
+                            modifier = Modifier.testTag("sign_out_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = strings.signOutLabel
                             )
                         }
                     },
@@ -262,16 +342,26 @@ fun StudioSyncApp(
                     when (activeTab) {
                         StudioTab.HUB -> StudioHubScreen(
                             strings = strings,
-                            presets = presets,
+                            presetsState = presetsState,
                             onNavigateTab = { mainVm.selectTab(it) },
                             onApplyPreset = { mainVm.applyPresetAndOpenBatch(it) },
-                            onDeletePreset = { mainVm.deletePreset(it) }
+                            onDeletePreset = { presetId ->
+                                mainVm.deletePreset(presetId) { res ->
+                                    res.onFailure { err ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                err.localizedMessage ?: strings.errorGeneric
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         )
 
                         StudioTab.BATCH -> BatchStudioScreen(
                             state = batchState,
                             strings = strings,
-                            presets = presets,
+                            presets = presetsList,
                             onAddPhotos = { batchVm.addPhotos(it) },
                             onSelectPhoto = { batchVm.selectActivePhoto(it) },
                             onRemovePhoto = { batchVm.removePhoto(it) },
@@ -279,8 +369,16 @@ fun StudioSyncApp(
                             onUpdateAdjustments = { batchVm.updateMasterAdjustments(it) },
                             onApplyPreset = { batchVm.applyAdjustmentsFromPreset(it.toAdjustments()) },
                             onSavePreset = { name, adj ->
-                                mainVm.savePreset(name, adj)
-                                scope.launch { snackbarHostState.showSnackbar(strings.presetSavedMsg) }
+                                mainVm.savePreset(name, adj) { res ->
+                                    scope.launch {
+                                        val msg = if (res.isSuccess) {
+                                            strings.presetSavedMsg
+                                        } else {
+                                            res.exceptionOrNull()?.localizedMessage ?: strings.errorGeneric
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                }
                             },
                             onResetEdits = { batchVm.resetMasterAdjustments() },
                             onSyncToAll = {

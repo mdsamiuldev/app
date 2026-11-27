@@ -1,19 +1,28 @@
 package com.example.ui.viewmodel
 
-import android.app.Application
 import android.graphics.Bitmap
-import androidx.lifecycle.AndroidViewModel
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.R
 import com.example.data.PreferencesStore
-import com.example.data.local.PresetRepository
-import com.example.data.local.StudioDatabase
-import com.example.data.local.StudioPresetEntity
+import com.example.data.firebase.CloudStudioPreset
+import com.example.data.firebase.FirestoreStudioRepository
 import com.example.localization.AppLanguage
 import com.example.processing.EditAdjustments
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,11 +33,18 @@ enum class StudioTab {
     PRINT
 }
 
-class MainStudioViewModel(application: Application) : AndroidViewModel(application) {
-    private val preferencesStore = PreferencesStore(application)
-    private val presetRepo = PresetRepository(
-        StudioDatabase.getInstance(application).studioPresetDao()
-    )
+sealed interface PresetsUiState {
+    data object Loading : PresetsUiState
+    data class Success(val presets: List<CloudStudioPreset>) : PresetsUiState
+    data class Error(val message: String) : PresetsUiState
+}
+
+class MainStudioViewModel(
+    private val preferencesStore: PreferencesStore,
+    private val firestoreRepo: FirestoreStudioRepository,
+    private val currentUserId: String,
+    private val userDisplayName: String
+) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = preferencesStore.languageFlow
         .stateIn(
@@ -37,11 +53,21 @@ class MainStudioViewModel(application: Application) : AndroidViewModel(applicati
             initialValue = AppLanguage.BENGALI
         )
 
-    val presets: StateFlow<List<StudioPresetEntity>> = presetRepo.allPresets
+    val presetsState: StateFlow<PresetsUiState> = firestoreRepo.observePresets(currentUserId)
+        .map<List<CloudStudioPreset>, PresetsUiState> { PresetsUiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing cloud presets", rootError)
+            emit(PresetsUiState.Error(rootError.localizedMessage ?: "Failed to load presets"))
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = emptyList()
+            initialValue = PresetsUiState.Loading
         )
 
     private val _activeTab = MutableStateFlow(StudioTab.HUB)
@@ -55,7 +81,11 @@ class MainStudioViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         viewModelScope.launch {
-            presetRepo.ensureStarterPresets()
+            firestoreRepo.ensureUserProfileAndStarterPresets(
+                userId = currentUserId,
+                displayName = userDisplayName,
+                languageCode = language.value.code
+            )
         }
     }
 
@@ -71,10 +101,15 @@ class MainStudioViewModel(application: Application) : AndroidViewModel(applicati
         }
         viewModelScope.launch {
             preferencesStore.setLanguage(next)
+            firestoreRepo.updatePreferredLanguage(
+                userId = currentUserId,
+                displayName = userDisplayName,
+                languageCode = next.code
+            )
         }
     }
 
-    fun applyPresetAndOpenBatch(preset: StudioPresetEntity) {
+    fun applyPresetAndOpenBatch(preset: CloudStudioPreset) {
         _pendingPresetForBatch.value = preset.toAdjustments()
         _activeTab.value = StudioTab.BATCH
     }
@@ -83,27 +118,23 @@ class MainStudioViewModel(application: Application) : AndroidViewModel(applicati
         _pendingPresetForBatch.value = null
     }
 
-    fun savePreset(name: String, adjustments: EditAdjustments) {
+    fun savePreset(
+        name: String,
+        adjustments: EditAdjustments,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            presetRepo.savePreset(
-                StudioPresetEntity(
-                    name = name.trim(),
-                    brightness = adjustments.brightness,
-                    contrast = adjustments.contrast,
-                    saturation = adjustments.saturation,
-                    warmth = adjustments.warmth,
-                    sharpness = adjustments.sharpness,
-                    cropPresetName = adjustments.cropPreset.name,
-                    backgroundToneName = adjustments.backgroundTone.name
-                )
-            )
+            val result = firestoreRepo.savePreset(currentUserId, name, adjustments)
+            onResult(result)
         }
     }
 
-    fun deletePreset(id: Int) {
+    fun deletePreset(presetId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        if (presetId.isBlank()) return
         viewModelScope.launch {
-            presetRepo.deletePreset(id)
+            val result = firestoreRepo.deletePreset(currentUserId, presetId)
+            onResult(result)
         }
     }
 
@@ -111,5 +142,28 @@ class MainStudioViewModel(application: Application) : AndroidViewModel(applicati
         if (bitmaps.isEmpty()) return
         _sharedPrintBitmaps.value = bitmaps
         _activeTab.value = StudioTab.PRINT
+    }
+
+    companion object {
+        private const val TAG = "MainStudioVM"
+
+        fun provideFactory(
+            currentUserId: String,
+            userDisplayName: String
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                MainStudioViewModel(
+                    preferencesStore = PreferencesStore(app),
+                    firestoreRepo = FirestoreStudioRepository(db),
+                    currentUserId = currentUserId,
+                    userDisplayName = userDisplayName
+                )
+            }
+        }
     }
 }

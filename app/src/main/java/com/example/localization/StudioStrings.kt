@@ -114,6 +114,14 @@ data class StudioStrings(
     val pickNidFront: String,
     val pickNidBack: String,
 
+    // Auth & Cloud Sync
+    val signInWithGoogle: String,
+    val signOutLabel: String,
+    val authSubtitle: String,
+    val authCloudSyncBenefit: String,
+    val presetsLoading: String,
+    val presetsErrorPrefix: String,
+
     // Status & Toasts
     val savedSuccessFmt: String,
     val batchSavedSuccessFmt: String,
@@ -225,6 +233,13 @@ fun stringsFor(language: AppLanguage): StudioStrings = when (language) {
         pickNidFront = "সামনের ছবি নিন",
         pickNidBack = "পেছনের ছবি নিন",
 
+        signInWithGoogle = "গুগল দিয়ে সাইন-ইন করুন",
+        signOutLabel = "সাইন আউট",
+        authSubtitle = "আপনার ফটো স্টুডিওর ব্যাচ এডিট, এআই এনআইডি ক্লিয়ার এবং প্রিসেট ক্লাউডে সুরক্ষিত রাখুন",
+        authCloudSyncBenefit = "ক্লাউড সিঙ্ক — সব স্টুডিও প্রিসেট নিরাপদ থাকবে",
+        presetsLoading = "ক্লাউড প্রিসেট লোড হচ্ছে...",
+        presetsErrorPrefix = "প্রিসেট লোড করা যায়নি:",
+
         savedSuccessFmt = "গ্যালারিতে সেভ হয়েছে: %s",
         batchSavedSuccessFmt = "%dটি ছবি গ্যালারিতে সেভ হয়েছে",
         syncDoneFmt = "%dটি ছবিতে একই এডিট সিঙ্ক হয়েছে",
@@ -333,6 +348,13 @@ fun stringsFor(language: AppLanguage): StudioStrings = when (language) {
         nidBackSlot = "NID Back Side",
         pickNidFront = "Pick Front",
         pickNidBack = "Pick Back",
+
+        signInWithGoogle = "Sign in with Google",
+        signOutLabel = "Sign out",
+        authSubtitle = "Keep your photo studio batch edits, AI NID tools & presets safely synced",
+        authCloudSyncBenefit = "Cloud Sync — All studio presets stay backed up",
+        presetsLoading = "Loading cloud presets...",
+        presetsErrorPrefix = "Could not load presets:",
 
         savedSuccessFmt = "Saved to gallery: %s",
         batchSavedSuccessFmt = "Saved %d photos to gallery",

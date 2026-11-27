@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,22 +53,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.local.StudioPresetEntity
+import com.example.data.firebase.CloudStudioPreset
 import com.example.localization.StudioStrings
 import com.example.processing.BackgroundTone
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioIndigo
 import com.example.ui.theme.StudioTeal
 import com.example.ui.theme.StudioTealDark
+import com.example.ui.viewmodel.PresetsUiState
 import com.example.ui.viewmodel.StudioTab
 
 @Composable
 fun StudioHubScreen(
     strings: StudioStrings,
-    presets: List<StudioPresetEntity>,
+    presetsState: PresetsUiState,
     onNavigateTab: (StudioTab) -> Unit,
-    onApplyPreset: (StudioPresetEntity) -> Unit,
-    onDeletePreset: (Int) -> Unit,
+    onApplyPreset: (CloudStudioPreset) -> Unit,
+    onDeletePreset: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -139,43 +141,81 @@ fun StudioHubScreen(
                 )
             }
 
-            if (presets.isEmpty()) {
-                item {
-                    OutlinedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
+            when (presetsState) {
+                is PresetsUiState.Loading -> {
+                    item {
                         Row(
-                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Text(
-                                text = strings.savedPresetsEmpty,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = strings.presetsLoading,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-            } else {
-                item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp)
-                    ) {
-                        items(presets, key = { it.id }) { preset ->
-                            PresetQuickCard(
-                                preset = preset,
-                                strings = strings,
-                                onApply = { onApplyPreset(preset) },
-                                onDelete = { onDeletePreset(preset.id) }
+
+                is PresetsUiState.Error -> {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${strings.presetsErrorPrefix} ${presetsState.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(14.dp)
                             )
+                        }
+                    }
+                }
+
+                is PresetsUiState.Success -> {
+                    if (presetsState.presets.isEmpty()) {
+                        item {
+                            OutlinedCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Tune,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = strings.savedPresetsEmpty,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            ) {
+                                items(presetsState.presets, key = { it.id }) { preset ->
+                                    PresetQuickCard(
+                                        preset = preset,
+                                        strings = strings,
+                                        onApply = { onApplyPreset(preset) },
+                                        onDelete = { onDeletePreset(preset.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -351,7 +391,7 @@ private fun WorkflowFeatureCard(
 
 @Composable
 private fun PresetQuickCard(
-    preset: StudioPresetEntity,
+    preset: CloudStudioPreset,
     strings: StudioStrings,
     onApply: () -> Unit,
     onDelete: () -> Unit
