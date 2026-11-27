@@ -1,0 +1,6 @@
+{
+  "name": "StudioSync",
+  "description": "Bilingual photo studio app for 10-photo batch sync editing, AI blurry NID & photo enhancement, and A4 print sheet layouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
