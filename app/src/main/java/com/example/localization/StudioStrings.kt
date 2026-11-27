@@ -121,6 +121,9 @@ data class StudioStrings(
     val authCloudSyncBenefit: String,
     val presetsLoading: String,
     val presetsErrorPrefix: String,
+    val firebaseMissingNotice: String,
+    val continueOfflineStudio: String,
+    val offlineModeBadge: String,
 
     // Status & Toasts
     val savedSuccessFmt: String,
@@ -239,6 +242,9 @@ fun stringsFor(language: AppLanguage): StudioStrings = when (language) {
         authCloudSyncBenefit = "ক্লাউড সিঙ্ক — সব স্টুডিও প্রিসেট নিরাপদ থাকবে",
         presetsLoading = "ক্লাউড প্রিসেট লোড হচ্ছে...",
         presetsErrorPrefix = "প্রিসেট লোড করা যায়নি:",
+        firebaseMissingNotice = "এই APK-তে Firebase কনফিগারেশন (google-services.json) যুক্ত করা হয়নি। আপনি এখনই অফলাইনে ব্যাচ এডিট ও এ৪ প্রিন্ট ব্যবহার করতে পারবেন; ক্লাউড সিঙ্ক ও এআই চালু করতে GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে পুনরায় বিল্ড করুন।",
+        continueOfflineStudio = "অফলাইন স্টুডিও মোডে প্রবেশ করুন",
+        offlineModeBadge = "অফলাইন মোড",
 
         savedSuccessFmt = "গ্যালারিতে সেভ হয়েছে: %s",
         batchSavedSuccessFmt = "%dটি ছবি গ্যালারিতে সেভ হয়েছে",
@@ -355,6 +361,9 @@ fun stringsFor(language: AppLanguage): StudioStrings = when (language) {
         authCloudSyncBenefit = "Cloud Sync — All studio presets stay backed up",
         presetsLoading = "Loading cloud presets...",
         presetsErrorPrefix = "Could not load presets:",
+        firebaseMissingNotice = "Firebase configuration (google-services.json) is not bundled in this APK. You can use Batch Edit & A4 Print offline right now, or add GOOGLE_SERVICES_JSON to GitHub Secrets and rebuild for Google Sign-In & AI.",
+        continueOfflineStudio = "Continue in Offline Studio Mode",
+        offlineModeBadge = "Offline Mode",
 
         savedSuccessFmt = "Saved to gallery: %s",
         batchSavedSuccessFmt = "Saved %d photos to gallery",

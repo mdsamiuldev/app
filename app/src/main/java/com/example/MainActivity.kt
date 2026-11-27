@@ -47,8 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +80,7 @@ import com.example.ui.viewmodel.PresetsUiState
 import com.example.ui.viewmodel.PrintSheetViewModel
 import com.example.ui.viewmodel.StudioTab
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -104,6 +107,49 @@ fun AppNavigationRoot() {
         initialValue = AppLanguage.BENGALI
     )
     val strings = remember(language) { stringsFor(language) }
+    val firebaseReady = remember(context) {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+    }
+
+    if (!firebaseReady) {
+        var offlineEntered by remember { mutableStateOf(false) }
+        if (!offlineEntered) {
+            AuthScreen(
+                language = language,
+                strings = strings,
+                firebaseReady = false,
+                onToggleLanguage = {
+                    val next = if (language == AppLanguage.BENGALI) AppLanguage.ENGLISH else AppLanguage.BENGALI
+                    scope.launch { preferencesStore.setLanguage(next) }
+                },
+                onAuthSuccess = {},
+                onContinueOffline = { offlineEntered = true }
+            )
+        } else {
+            val offlineUid = "offline_local"
+            key(offlineUid) {
+                val mainVm: MainStudioViewModel = viewModel(
+                    key = offlineUid,
+                    factory = MainStudioViewModel.provideFactory(
+                        currentUserId = offlineUid,
+                        userDisplayName = "Studio Owner"
+                    )
+                )
+                val batchVm: BatchStudioViewModel = viewModel(key = "batch_$offlineUid")
+                val aiVm: AiEnhancerViewModel = viewModel(key = "ai_$offlineUid")
+                val printVm: PrintSheetViewModel = viewModel(key = "print_$offlineUid")
+
+                StudioSyncApp(
+                    mainVm = mainVm,
+                    batchVm = batchVm,
+                    aiVm = aiVm,
+                    printVm = printVm,
+                    onSignOut = { offlineEntered = false }
+                )
+            }
+        }
+        return
+    }
 
     val currentUser by Firebase.auth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
@@ -113,6 +159,7 @@ fun AppNavigationRoot() {
         AuthScreen(
             language = language,
             strings = strings,
+            firebaseReady = true,
             onToggleLanguage = {
                 val next = if (language == AppLanguage.BENGALI) AppLanguage.ENGLISH else AppLanguage.BENGALI
                 scope.launch { preferencesStore.setLanguage(next) }

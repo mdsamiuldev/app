@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -62,8 +63,10 @@ import com.example.ui.theme.StudioTealDark
 fun AuthScreen(
     language: AppLanguage,
     strings: StudioStrings,
+    firebaseReady: Boolean = true,
     onToggleLanguage: () -> Unit,
     onAuthSuccess: () -> Unit,
+    onContinueOffline: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -71,14 +74,16 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* Show interactive sign-in screen */ },
-            scope = scope
-        )
+    LaunchedEffect(firebaseReady) {
+        if (firebaseReady) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = onAuthSuccess,
+                onUnauthenticated = { /* Show interactive sign-in screen */ },
+                scope = scope
+            )
+        }
     }
 
     Box(
@@ -188,16 +193,44 @@ fun AuthScreen(
                 }
             }
 
-            GoogleSignInButton(
-                label = strings.signInWithGoogle,
-                onAuthSuccess = {
-                    authError = null
-                    onAuthSuccess()
-                },
-                onAuthError = { msg ->
-                    authError = msg
+            if (firebaseReady) {
+                GoogleSignInButton(
+                    label = strings.signInWithGoogle,
+                    onAuthSuccess = {
+                        authError = null
+                        onAuthSuccess()
+                    },
+                    onAuthError = { msg ->
+                        authError = msg
+                    }
+                )
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = strings.firebaseMissingNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
-            )
+                Button(
+                    onClick = onContinueOffline,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("continue_offline_btn")
+                ) {
+                    Text(
+                        text = strings.continueOfflineStudio,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         }
     }
 }
